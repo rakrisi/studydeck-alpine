@@ -62,7 +62,7 @@ studydeck-alpine/
 `index.html` declares one Alpine component on `<body>`:
 
 ```html
-<body x-data="studyDeck" x-init="init()">
+<body x-data="studyDeck">
 ```
 
 `js/app.js` registers that component with `Alpine.data('studyDeck', ...)`. The component owns the deck list, the current view, dialog state, and the active study session. Getters such as `filteredDecks`, `deckMastery`, and `sessionScore` derive everything else, so there is only one source of truth.
