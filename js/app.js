@@ -865,8 +865,8 @@ document.addEventListener('alpine:init', () => {
         return;
       }
 
-      const rawDecks = Array.isArray(parsed) ? parsed : parsed.decks;
-      if (!Array.isArray(rawDecks)) {
+      const rawDecks = Array.isArray(parsed) ? parsed : parsed?.decks;
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(rawDecks)) {
         this.dataModal.error = 'The backup needs a "decks" array.';
         return;
       }
