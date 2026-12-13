@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="StudyDeck is a free, offline flashcard app for active recall. Create decks, study with keyboard shortcuts, and keep your progress in your browser."
+    />
+    <meta name="theme-color" content="#6d28d9" />
+    <title>StudyDeck — Flashcards for active recall</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <meta name="color-scheme" content="light" />
+    <link rel="stylesheet" href="./css/styles.css" />
+    <script defer src="./js/app.js"></script>
+    <script defer src="./js/alpine.min.js"></script>
+  </head>
+  <body x-data="studyDeck" x-init="init()" x-cloak @keydown.window="onKeydown($event)">
+    <a class="skip-link" href="#main">Skip to main content</a>
+
+    <header class="site-header" :inert="anyModalOpen ? '' : null">
+      <div class="shell header-inner">
+        <button class="brand" type="button" @click="goHome()" aria-label="StudyDeck home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="13" height="16" rx="2.5" />
+              <path d="M8 2.5h10.5A2.5 2.5 0 0 1 21 5v13" />
+              <path d="M7 9h5M7 13h5" />
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">StudyDeck</span>
+            <span class="brand-tagline">Active recall, offline.</span>
+          </span>
+        </button>
+
+        <div class="header-actions">
+          <span class="header-note" x-show="view === 'decks'">Saved in your browser</span>
+          <button class="btn btn-ghost btn-small" type="button" @click="openDataModal()">
+            Your data
+          </button>
+          <button class="btn btn-primary btn-small" type="button" @click="openCreateDeck()" x-show="view === 'decks'">
+            <span aria-hidden="true">+</span> New deck
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="shell" :inert="anyModalOpen ? '' : null">
+      <!-- ============================== DECKS ============================== -->
+      <section x-show="view === 'decks'" aria-labelledby="decks-heading">
+        <div class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">Study smarter</p>
+            <h1 id="decks-heading">Remember more.<br /><span>Cram less.</span></h1>
+            <p class="hero-lede">
+              Build a deck once, then test yourself until the answers stick. Everything works
+              offline and your progress stays on this device.
+            </p>
+            <div class="hero-actions">
+              <button
+                class="btn btn-primary"
+                type="button"
+                @click="openCreateDeck()"
+                x-text="decks.length > 0 ? 'Create another deck' : 'Create your first deck'"
+              ></button>
+              <button
+                class="btn btn-ghost"
+                type="button"
+                @click="startStudy(decks[0].id)"
+                x-show="decks.length > 0"
+              >
+                Study a deck
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-art" aria-hidden="true">
+            <div class="art-card art-card-back">
+              <span>What is a closure?</span>
+            </div>
+            <div class="art-card art-card-front">
+              <span class="art-label">Question</span>
+              <span>A function that remembers the variables around it.</span>
+              <span class="art-keys"><kbd>Space</kbd> to flip</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-strip" role="group" aria-label="Your study summary">
+          <div class="stat">
+            <span class="stat-value" x-text="decks.length"></span>
+            <span class="stat-label">Decks</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" x-text="totalCards"></span>
+            <span class="stat-label">Cards</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" x-text="totalKnown"></span>
+            <span class="stat-label">Answers known</span>
+          </div>
+          <div class="stat stat-accent">
+            <span class="stat-value" x-text="overallMastery + '%'"></span>
+            <span class="stat-label">Overall recall</span>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <h2>Your decks</h2>
+            <p>Pick a deck to review its cards or start a study session.</p>
+          </div>
+          <label class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <span class="sr-only">Search decks</span>
+            <input
+              type="search"
+              placeholder="Search decks or cards…"
+              x-model.debounce.150ms="query"
+              autocomplete="off"
+            />
+            <button
+              class="search-clear"
+              type="button"
+              x-show="query !== ''"
+              @click="query = ''"
+              aria-label="Clear search"
+            >
+              &times;
+            </button>
+          </label>
+        </div>
+
+        <div class="deck-grid" x-show="filteredDecks.length > 0">
+          <template x-for="deck in filteredDecks" :key="deck.id">
+            <article class="deck-card" :class="'deck-' + deck.color">
+              <button class="deck-open" type="button" @click="openDeck(deck.id)">
+                <span class="deck-topline">
+                  <span class="deck-dot" aria-hidden="true"></span>
+                  <span class="deck-subject" x-text="deck.subject || 'General'"></span>
+                </span>
+                <span class="deck-title" x-text="deck.title"></span>
+                <span class="deck-meta">
+                  <span x-text="deck.cards.length + (deck.cards.length === 1 ? ' card' : ' cards')"></span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span x-text="deckMastery(deck) + '% known'"></span>
+                </span>
+                <span class="progress-track" aria-hidden="true">
+                  <span class="progress-fill" :style="'width: ' + deckMastery(deck) + '%'"></span>
+                </span>
+              </button>
+              <div class="deck-footer">
+                <button
+                  class="btn btn-soft btn-small"
+                  type="button"
+                  @click="startStudy(deck.id)"
+                  :disabled="deck.cards.length === 0"
+                >
+                  Study deck
+                </button>
+                <span class="deck-card-count" x-text="deck.cards.filter(card => card.correct > 0).length + ' known'"></span>
+              </div>
+            </article>
+          </template>
+        </div>
+
+        <div class="empty-state" x-show="filteredDecks.length === 0">
+          <template x-if="decks.length === 0">
+            <div>
+              <h3>No decks yet</h3>
+              <p>Create a deck for one subject, then add the questions you keep forgetting.</p>
+              <button class="btn btn-primary" type="button" @click="openCreateDeck()">Create a deck</button>
+            </div>
+          </template>
+          <template x-if="decks.length > 0">
+            <div>
+              <h3>No decks match “<span x-text="query"></span>”</h3>
+              <p>Try a subject name, a deck title, or a word from a card.</p>
+              <button class="btn btn-ghost" type="button" @click="query = ''">Clear search</button>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- ============================== DECK ============================== -->
+      <template x-if="view === 'deck' && activeDeck">
+        <section aria-labelledby="deck-heading">
+          <button class="back-link" type="button" @click="goHome()">&larr; All decks</button>
+
+          <header class="deck-header" :class="'deck-' + activeDeck.color">
+            <div class="deck-header-main">
+              <p class="eyebrow" x-text="activeDeck.subject || 'General'"></p>
+              <h1 id="deck-heading" x-text="activeDeck.title"></h1>
+              <p class="deck-header-meta">
+                <span x-text="activeDeck.cards.length + (activeDeck.cards.length === 1 ? ' card' : ' cards')"></span>
+                <span aria-hidden="true">&middot;</span>
+                <span x-text="deckMastery(activeDeck) + '% known'"></span>
+                <span aria-hidden="true">&middot;</span>
+                <span x-text="totalReviews + ' reviews logged'"></span>
+              </p>
+            </div>
+            <div class="deck-header-actions">
+              <button
+                class="btn btn-primary"
+                type="button"
+                @click="startStudy(activeDeck.id)"
+                :disabled="activeDeck.cards.length === 0"
+              >
+                Study deck
+              </button>
+              <button class="btn btn-ghost" type="button" @click="openCreateCard()">+ Add card</button>
+              <div class="menu-wrap">
+                <button
+                  class="btn btn-icon"
+                  type="button"
+                  @click="deckMenuOpen = !deckMenuOpen"
+                  :aria-expanded="deckMenuOpen"
+                  aria-haspopup="true"
+                  aria-label="More deck actions"
+                >
+                  <span aria-hidden="true">&hellip;</span>
+                </button>
+                <div class="menu" x-show="deckMenuOpen" x-transition.opacity @click.outside="deckMenuOpen = false">
+                  <button type="button" @click="openEditDeck(); deckMenuOpen = false">Edit deck</button>
+                  <button type="button" @click="confirmResetDeck(); deckMenuOpen = false">Reset progress</button>
+                  <button class="menu-danger" type="button" @click="askDeleteDeck(activeDeck); deckMenuOpen = false">Delete deck</button>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <div class="progress-track progress-wide" aria-hidden="true">
+            <span class="progress-fill" :style="'width: ' + deckMastery(activeDeck) + '%'"></span>
+          </div>
+
+          <div class="section-heading deck-tools">
+            <div>
+              <h2>Cards</h2>
+              <p>Edit questions, fix answers, or add something new.</p>
+            </div>
+            <label class="search-field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <span class="sr-only">Search cards in this deck</span>
+              <input
+                type="search"
+                placeholder="Search this deck…"
+                x-model.debounce.150ms="cardQuery"
+                autocomplete="off"
+              />
+            </label>
+          </div>
+
+          <div class="card-list" x-show="filteredCards.length > 0">
+            <template x-for="(card, index) in filteredCards" :key="card.id">
+              <article class="card-row">
+                <span class="card-index" x-text="String(index + 1).padStart(2, '0')"></span>
+                <div class="card-body">
+                  <p class="card-front" x-text="card.front"></p>
+                  <p class="card-back" x-text="card.back"></p>
+                </div>
+                <span class="status-pill" :class="'status-' + cardStatus(card)" x-text="cardStatus(card)"></span>
+                <div class="card-row-actions">
+                  <button class="text-btn" type="button" @click="openEditCard(card)">Edit</button>
+                  <button class="text-btn text-btn-danger" type="button" @click="askDeleteCard(card)">Delete</button>
+                </div>
+              </article>
+            </template>
+          </div>
+
+          <div class="empty-state" x-show="filteredCards.length === 0">
+            <template x-if="activeDeck.cards.length === 0">
+              <div>
+                <h3>This deck is empty</h3>
+                <p>Add your first question. Keep the front short and the back specific.</p>
+                <button class="btn btn-primary" type="button" @click="openCreateCard()">Add a card</button>
+              </div>
+            </template>
+            <template x-if="activeDeck.cards.length > 0">
+              <div>
+                <h3>No cards match your search</h3>
+                <p>Try a different word, or clear the search to see every card.</p>
+                <button class="btn btn-ghost" type="button" @click="cardQuery = ''">Clear search</button>
+              </div>
+            </template>
+          </div>
+
+          <div class="deck-bottom" x-show="activeDeck.cards.length > 0">
+            <p>Ready to test yourself? The order is shuffled every time.</p>
+            <button class="btn btn-primary" type="button" @click="startStudy(activeDeck.id)">
+              Start study session
+            </button>
+          </div>
+        </section>
+      </template>
+
+      <!-- ============================== STUDY ============================== -->
+      <template x-if="view === 'study' && session && activeDeck">
+        <section class="study-view" x-ref="studyArea" tabindex="-1" aria-labelledby="study-heading">
+          <div class="study-top">
+            <button class="back-link" type="button" @click="endStudy()">&larr; End session</button>
+            <div class="study-top-meta">
+              <h1 id="study-heading" x-text="activeDeck.title"></h1>
+              <span x-show="!session.finished" x-text="'Card ' + (session.index + 1) + ' of ' + session.cards.length"></span>
+              <span x-show="session.finished">Session complete</span>
+            </div>
+            <span class="study-score" x-show="!session.finished">
+              <strong x-text="session.correct"></strong> correct
+            </span>
+          </div>
+
+          <div
+            class="progress-track progress-large"
+            role="progressbar"
+            aria-label="Session progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-valuenow="sessionProgress"
+          >
+            <span class="progress-fill" :style="'width: ' + sessionProgress + '%'"></span>
+          </div>
+
+          <template x-if="!session.finished">
+            <div class="study-body">
+              <button
+                class="flashcard"
+                type="button"
+                :class="{ 'is-flipped': session.flipped }"
+                @click="flip()"
+                :aria-label="session.flipped ? 'Show the question again' : 'Reveal the answer'"
+              >
+                <span class="flashcard-inner">
+                  <span class="flashcard-face flashcard-front" :aria-hidden="session.flipped ? 'true' : 'false'">
+                    <span class="face-label">Question</span>
+                    <span class="face-text" x-text="sessionCard ? sessionCard.front : ''"></span>
+                    <span class="face-hint">Click the card or press <kbd>Space</kbd> to flip</span>
+                  </span>
+                  <span class="flashcard-face flashcard-back" :aria-hidden="session.flipped ? 'false' : 'true'">
+                    <span class="face-label">Answer</span>
+                    <span class="face-text" x-text="sessionCard ? sessionCard.back : ''"></span>
+                    <span class="face-hint">Be honest. Your answer changes what comes next.</span>
+                  </span>
+                </span>
+              </button>
+
+              <div class="rating-row" x-show="session.flipped" x-transition.opacity>
+                <button class="btn btn-again" type="button" @click="rate(false)">
+                  Again <kbd>2</kbd>
+                </button>
+                <button class="btn btn-known" type="button" @click="rate(true)">
+                  Got it <kbd>1</kbd>
+                </button>
+              </div>
+              <p class="rating-hint" x-show="!session.flipped">
+                Think of your answer first, then flip the card.
+              </p>
+            </div>
+          </template>
+
+          <template x-if="session.finished">
+            <div class="summary">
+              <p class="eyebrow">Session complete</p>
+              <h2 x-text="session.correct + ' out of ' + session.cards.length + ' correct'"></h2>
+              <p class="summary-lede" x-text="summaryMessage"></p>
+
+              <div class="summary-ring" :style="'--score: ' + sessionScore">
+                <span x-text="sessionScore + '%'"></span>
+              </div>
+
+              <div class="summary-stats">
+                <div class="summary-stat">
+                  <strong x-text="session.correct"></strong>
+                  <span>Got it</span>
+                </div>
+                <div class="summary-stat">
+                  <strong x-text="session.missed.length"></strong>
+                  <span>To review</span>
+                </div>
+                <div class="summary-stat">
+                  <strong x-text="session.cards.length"></strong>
+                  <span>Cards seen</span>
+                </div>
+              </div>
+
+              <div class="summary-actions">
+                <button
+                  class="btn btn-primary"
+                  type="button"
+                  x-show="session.missed.length > 0"
+                  @click="studyMissed()"
+                >
+                  Review missed cards
+                </button>
+                <button class="btn btn-ghost" type="button" @click="startStudy(activeDeck.id)">
+                  Shuffle and study again
+                </button>
+                <button class="btn btn-ghost" type="button" @click="backToDeck()">Back to deck</button>
+              </div>
+              <p class="summary-tip">Tip: come back tomorrow. Spacing your reviews is what makes recall stick.</p>
+            </div>
+          </template>
+        </section>
+      </template>
+    </main>
+
+    <footer class="site-footer" :inert="anyModalOpen ? '' : null">
+      <div class="shell footer-inner">
+        <p>StudyDeck is free and offline. Your decks and progress stay in this browser.</p>
+        <p>
+          <a href="https://miniproject.app/tutorials/alpinejs-flashcards">Build this app yourself</a>
+          <span aria-hidden="true">&middot;</span>
+          <button class="footer-link-btn" type="button" @click="openDataModal()">Back up your data</button>
+          <span aria-hidden="true">&middot;</span>
+          Built with Alpine.js
+        </p>
+      </div>
+    </footer>
+
+    <!-- ============================== DECK MODAL ============================== -->
+    <div
+      class="modal-backdrop"
+      x-show="deckModal.open"
+      x-transition.opacity.duration.150ms
+      @click.self="closeDeckModal()"
+    >
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="deck-modal-title">
+        <form @submit.prevent="saveDeck()">
+          <div class="modal-head">
+            <div>
+              <p class="eyebrow" x-text="deckModal.mode === 'edit' ? 'Edit deck' : 'New deck'"></p>
+              <h2 id="deck-modal-title" x-text="deckModal.mode === 'edit' ? 'Update this deck' : 'Create a deck'"></h2>
+            </div>
+            <button class="icon-btn" type="button" @click="closeDeckModal()" aria-label="Close dialog">&times;</button>
+          </div>
+
+          <label class="field">
+            <span>Deck name</span>
+            <input
+              type="text"
+              x-model="deckModal.title"
+              x-ref="deckTitle"
+              maxlength="60"
+              placeholder="e.g. Operating Systems"
+              required
+            />
+          </label>
+
+          <label class="field">
+            <span>Subject <em>(optional)</em></span>
+            <input
+              type="text"
+              x-model="deckModal.subject"
+              maxlength="40"
+              placeholder="e.g. CSE, 3rd semester"
+            />
+          </label>
+
+          <fieldset class="color-field">
+            <legend>Deck colour</legend>
+            <div class="color-options">
+              <template x-for="color in colors" :key="color">
+                <label class="color-choice" :class="'dot-' + color">
+                  <input type="radio" name="deckColor" :value="color" x-model="deckModal.color" />
+                  <span class="color-dot" aria-hidden="true"></span>
+                  <span class="sr-only" x-text="color"></span>
+                </label>
+              </template>
+            </div>
+          </fieldset>
+
+          <p class="form-error" x-show="deckModal.error" x-text="deckModal.error" role="alert"></p>
+
+          <div class="modal-actions">
+            <button class="btn btn-ghost" type="button" @click="closeDeckModal()">Cancel</button>
+            <button class="btn btn-primary" type="submit" x-text="deckModal.mode === 'edit' ? 'Save changes' : 'Create deck'"></button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============================== CARD MODAL ============================== -->
+    <div
+      class="modal-backdrop"
+      x-show="cardModal.open"
+      x-transition.opacity.duration.150ms
+      @click.self="closeCardModal()"
+    >
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+        <form @submit.prevent="saveCard()">
+          <div class="modal-head">
+            <div>
+              <p class="eyebrow" x-text="cardModal.mode === 'edit' ? 'Edit card' : 'New card'"></p>
+              <h2 id="card-modal-title" x-text="cardModal.mode === 'edit' ? 'Update this card' : 'Add a card'"></h2>
+            </div>
+            <button class="icon-btn" type="button" @click="closeCardModal()" aria-label="Close dialog">&times;</button>
+          </div>
+
+          <label class="field">
+            <span>Question / prompt</span>
+            <textarea
+              rows="3"
+              x-model="cardModal.front"
+              x-ref="cardFront"
+              maxlength="300"
+              placeholder="What is a process?"
+              required
+            ></textarea>
+            <small>Keep it short. One idea per card works best.</small>
+          </label>
+
+          <label class="field">
+            <span>Answer</span>
+            <textarea
+              rows="3"
+              x-model="cardModal.back"
+              maxlength="500"
+              placeholder="A running program with its own memory and resources."
+              required
+            ></textarea>
+            <small>Write it in your own words — that is what makes it stick.</small>
+          </label>
+
+          <p class="form-error" x-show="cardModal.error" x-text="cardModal.error" role="alert"></p>
+
+          <div class="modal-actions">
+            <button class="btn btn-ghost" type="button" @click="closeCardModal()">Cancel</button>
+            <button class="btn btn-primary" type="submit" x-text="cardModal.mode === 'edit' ? 'Save changes' : 'Add card'"></button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============================== DATA MODAL ============================== -->
+    <div
+      class="modal-backdrop"
+      x-show="dataModal.open"
+      x-transition.opacity.duration.150ms
+      @click.self="closeDataModal()"
+    >
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">Your data</p>
+            <h2 id="data-modal-title">Back up or restore</h2>
+          </div>
+          <button class="icon-btn" type="button" @click="closeDataModal()" aria-label="Close dialog" x-ref="dataClose">&times;</button>
+        </div>
+
+        <p class="modal-copy">
+          StudyDeck stores everything in this browser. Export a JSON backup before clearing your
+          browser data or moving to another device.
+        </p>
+
+        <div class="data-row">
+          <button class="btn btn-primary" type="button" @click="exportData()">Download backup</button>
+          <label class="btn btn-ghost file-btn">
+            Choose a backup file
+            <input type="file" accept="application/json,.json" @change="importFile($event)" />
+          </label>
+        </div>
+
+        <details class="paste-box">
+          <summary>Or paste a backup</summary>
+          <textarea
+            rows="5"
+            x-model="dataModal.importText"
+            placeholder='{"version": 1, "decks": []}'
+          ></textarea>
+          <button class="btn btn-soft" type="button" @click="importPastedData()">Import pasted data</button>
+        </details>
+
+        <p class="form-error" x-show="dataModal.error" x-text="dataModal.error" role="alert"></p>
+        <p class="form-note" x-show="dataModal.notice" x-text="dataModal.notice" role="status"></p>
+
+        <div class="danger-zone">
+          <div>
+            <strong>Start over</strong>
+            <p>This removes every deck, card, and result from this browser.</p>
+          </div>
+          <button class="btn btn-danger btn-small" type="button" @click="confirmResetAll()">Delete all data</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================== CONFIRM MODAL ============================== -->
+    <div
+      class="modal-backdrop"
+      x-show="confirmModal.open"
+      x-transition.opacity.duration.150ms
+      @click.self="closeConfirm()"
+    >
+      <div class="modal-panel modal-panel-small" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div class="modal-head">
+          <h2 id="confirm-title" x-text="confirmModal.title"></h2>
+          <button class="icon-btn" type="button" @click="closeConfirm()" aria-label="Close dialog">&times;</button>
+        </div>
+        <p class="modal-copy" x-text="confirmModal.message"></p>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" type="button" @click="closeConfirm()" x-ref="confirmCancel">Cancel</button>
+          <button class="btn btn-danger" type="button" @click="runConfirmedAction()" x-text="confirmModal.confirmLabel"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" x-show="toast.open" x-transition.opacity.duration.200ms role="status" aria-live="polite">
+      <span x-text="toast.message"></span>
+    </div>
+
+    <noscript>
+      <div class="noscript">StudyDeck needs JavaScript to run. Enable it in your browser settings.</div>
+    </noscript>
+  </body>
+</html>
