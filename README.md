@@ -96,7 +96,7 @@ There is no server and no analytics. Your decks never leave the browser unless y
 
 The full 16-chapter beginner course is on MiniProject.app:
 
-**<https://miniproject.app/tutorials/alpinejs-flashcards>**
+**<https://www.miniproject.app/tutorials/alpinejs-flashcards>**
 
 It starts from "what is a website?" and builds this app one Alpine directive at a time.
 
