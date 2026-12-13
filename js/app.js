@@ -830,7 +830,7 @@ document.addEventListener('alpine:init', () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       this.notify('Backup downloaded.');
     },
 
@@ -909,6 +909,10 @@ document.addEventListener('alpine:init', () => {
         if (this.cardModal.open) return this.closeCardModal();
         if (this.deckModal.open) return this.closeDeckModal();
         if (this.dataModal.open) return this.closeDataModal();
+        if (this.deckMenuOpen) {
+          this.deckMenuOpen = false;
+          return;
+        }
         if (this.view === 'study') return this.endStudy();
         if (this.view === 'deck') return this.goHome();
         return;
