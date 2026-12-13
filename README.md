@@ -2,6 +2,8 @@
 
 **Active recall, offline.** A small flashcard app for college exam revision, built with plain HTML, CSS, and [Alpine.js](https://alpinejs.dev/). No build step, no backend, no accounts.
 
+**Live app:** <https://rakrisi.github.io/studydeck-alpine/>
+
 ![StudyDeck overview](https://raw.githubusercontent.com/rakrisi/studydeck-alpine/main/screenshots/overview.webp)
 
 ## What it does
